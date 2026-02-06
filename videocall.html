@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Video Call đơn giản</title>
+    <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.18.2.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; background-color: #f0f2f5; margin-top: 50px; }
+        h2 { color: #333; }
+        #video-container { display: flex; justify-content: center; gap: 20px; margin-top: 20px; flex-wrap: wrap; }
+        .video-box { width: 480px; height: 360px; background-color: #000; border-radius: 10px; position: relative; overflow: hidden; box-shadow: 0 4px 8px rgba(0,0,0,0.2); }
+        .label { position: absolute; bottom: 10px; left: 10px; color: white; background: rgba(0, 0, 0, 0.5); padding: 5px 10px; border-radius: 5px; font-size: 14px; z-index: 10; }
+        .controls { margin-top: 20px; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; border: none; border-radius: 5px; margin: 0 10px; color: white; transition: 0.3s; }
+        #join-btn { background-color: #28a745; }
+        #leave-btn { background-color: #dc3545; display: none; }
+        button:disabled { background-color: #ccc; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <h2>Chương trình Gọi Video Test</h2>
+    
+    <div class="controls">
+        <button id="join-btn" onclick="joinCall()">Bắt đầu gọi</button>
+        <button id="leave-btn" onclick="leaveCall()">Kết thúc</button>
+    </div>
+
+    <div id="video-container">
+        <div id="local-player" class="video-box">
+            <span class="label">Bạn (Local)</span>
+        </div>
+        <div id="remote-player" class="video-box">
+            <span class="label">Đối phương (Remote)</span>
+        </div>
+    </div>
+
+    <script>
+        const APP_ID = "377e84f842e74180a3f2214a2cf730d2"; 
+        const CHANNEL = "test-room"; 
+        const TOKEN = "007eJxTYAgKj+3wTLJa+jjNe61tXSz3yiV1y98WJvzbtbz8g7LP8bcKDMbm5qkWJmkWJkap5iaGFgaJxmlGRoYmiUbJaebGBilGs3a1ZjYEMjKsaP/EwAiFID4nQ0lqcYluUX5+LgMDAChHIsI="; 
+
+        const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+
+        let localTracks = {
+            audioTrack: null,
+            videoTrack: null
+        };
+
+        // --- HÀM 1: THAM GIA CUỘC GỌI ---
+        async function joinCall() {
+            // Ngăn chặn bấm nhiều lần
+            if (client.connectionState !== "DISCONNECTED") return;
+
+            try {
+                // 1. Tham gia vào Channel
+                await client.join(APP_ID, CHANNEL, TOKEN, null);
+
+                // 2. Tạo luồng Micro và Camera
+                [localTracks.audioTrack, localTracks.videoTrack] = await AgoraRTC.createMicrophoneAndCameraTracks();
+
+                // 3. Hiển thị video của mình
+                localTracks.videoTrack.play("local-player");
+
+                // 4. Phát luồng lên server
+                await client.publish([localTracks.audioTrack, localTracks.videoTrack]);
+
+                // Cập nhật giao diện nút bấm
+                document.getElementById("join-btn").style.display = "none";
+                document.getElementById("leave-btn").style.display = "inline-block";
+
+                console.log("Đã kết nối thành công!");
+            } catch (error) {
+                console.error("Lỗi khi tham gia:", error);
+                alert("Lỗi: " + error.message);
+            }
+        }
+
+        // --- HÀM 2: LẮNG NGHE NGƯỜI KHÁC ---
+        client.on("user-published", async (user, mediaType) => {
+            await client.subscribe(user, mediaType);
+            
+            if (mediaType === "video") {
+                // Xóa nội dung cũ (nhãn tên) trước khi play để tránh đè hình
+                document.getElementById("remote-player").innerHTML = '<span class="label">Đối phương (Đang nói...)</span>';
+                user.videoTrack.play("remote-player");
+            }
+            if (mediaType === "audio") {
+                user.audioTrack.play();
+            }
+        });
+
+        client.on("user-unpublished", (user) => {
+            console.log("Người dùng khác đã rời đi");
+        });
+
+        // --- HÀM 3: RỜI CUỘC GỌI ---
+        async function leaveCall() {
+            for (let trackName in localTracks) {
+                let track = localTracks[trackName];
+                if (track) {
+                    track.stop();
+                    track.close();
+                    localTracks[trackName] = null;
+                }
+            }
+
+            await client.leave();
+
+            // Reset giao diện về trạng thái ban đầu
+            document.getElementById("join-btn").style.display = "inline-block";
+            document.getElementById("leave-btn").style.display = "none";
+            document.getElementById("local-player").innerHTML = '<span class="label">Bạn (Local)</span>';
+            document.getElementById("remote-player").innerHTML = '<span class="label">Đối phương (Remote)</span>';
+        }
+    </script>
+</body>
+</html>
